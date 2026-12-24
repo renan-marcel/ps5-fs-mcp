@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ps5-fsd — PS5 Safe File Browser</title>
+<style>
+  :root { color-scheme: dark; --bg:#0a0f1e; --card:#121b31; --fg:#e8eeff; --muted:#91a0c7; --ok:#38d39f; --line:#233155; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  h1 { margin:0 0 6px; font-size:1.45rem; }
+  p { color:var(--muted); margin:6px 0; }
+  input, select, button { background:#0c1324; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:0.9rem; }
+  button { cursor:pointer; background:#1c2b50; }
+  button:hover { background:#273b6d; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; font-size:0.88rem; margin-top:10px; }
+  th, td { text-align:left; padding:7px 9px; border-bottom:1px solid var(--line); }
+  pre { background:#070b15; border:1px solid var(--line); border-radius:10px; padding:12px; overflow:auto; max-height:320px; font-size:0.82rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>ps5-fsd — PS5 Filesystem MCP</h1>
+    <p>Native no_std Rust MCP Streamable HTTP Server (<code>POST /mcp</code>). Safe roots: <code>data</code>, <code>temp</code>, <code>homebrew</code>, <code>downloads</code>.</p>
+    <div class="row">
+      <input id="pin" type="password" maxlength="6" placeholder="6-digit PIN" />
+      <input id="path" value="data" style="min-width:220px" />
+      <button onclick="browse()">List Directory</button>
+    </div>
+  </div>
+  <div class="card">
+    <table>
+      <thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Action</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="4" style="color:var(--muted)">Enter PIN and click List Directory</td></tr></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <pre id="out">Ready.</pre>
+  </div>
+</div>
+<script>
+let rid = 1;
+async function mcp(name, args) {
+  const pin = document.getElementById('pin').value.trim();
+  const r = await fetch('/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pin },
+    body: JSON.stringify({ jsonrpc: '2.0', id: rid++, method: 'tools/call', params: { name, arguments: args || {} } })
+  });
+  const j = await r.json();
+  if (!r.ok || j.result?.isError) throw new Error(j.result?.content?.[0]?.text || JSON.stringify(j));
+  return JSON.parse(j.result.content[0].text);
+}
+async function browse(p) {
+  if (p) document.getElementById('path').value = p;
+  const cur = document.getElementById('path').value.trim();
+  try {
+    const d = await mcp('ps5_fs_list', { path: cur, limit: 64 });
+    const tb = document.getElementById('rows');
+    if (!d.entries.length) { tb.innerHTML = '<tr><td colspan="4">Empty directory</td></tr>'; return; }
+    tb.innerHTML = d.entries.map(e => {
+      const full = cur + '/' + e.name;
+      const btn = e.is_dir
+        ? `<button onclick="browse('${full}')">Open</button>`
+        : `<button onclick="readFile('${full}')">Read</button> <button onclick="statSha('${full}')">SHA-256</button>`;
+      return `<tr><td><code>${e.name}</code></td><td>${e.is_dir ? 'DIR' : 'FILE'}</td><td>${e.size_bytes} B</td><td>${btn}</td></tr>`;
+    }).join('');
+  } catch (e) { document.getElementById('out').textContent = 'Error: ' + e.message; }
+}
+async function readFile(p) {
+  try {
+    const d = await mcp('ps5_fs_read', { path: p, max_bytes: 4096 });
+    document.getElementById('out').textContent = d.content;
+  } catch (e) { document.getElementById('out').textContent = 'Error: ' + e.message; }
+}
+async function statSha(p) {
+  try {
+    const d = await mcp('ps5_fs_stat', { path: p, sha256: true });
+    document.getElementById('out').textContent = JSON.stringify(d, null, 2);
+  } catch (e) { document.getElementById('out').textContent = 'Error: ' + e.message; }
+}
+</script>
+</body>
+</html>

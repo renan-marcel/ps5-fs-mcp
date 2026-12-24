@@ -1,0 +1,18 @@
+[package]
+name = "ps5-fs-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shared no_std path guardrails, SHA-256, Base64, and MCP tool schemas for ps5-fs-mcp."
+publish = false
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+ps5-mcp-core = { git = "https://github.com/renan-marcel/ps5-mcp-core.git", tag = "v0.1.0", default-features = false }
+
+[dev-dependencies]
+ps5-mcp-core = { git = "https://github.com/renan-marcel/ps5-mcp-core.git", tag = "v0.1.0", features = ["std"] }
